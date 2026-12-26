@@ -1,0 +1,47 @@
+import re
+from collections import Counter
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+app=FastAPI(title="Metric",version="0.1.0")
+class Case(BaseModel):
+    id:str
+    reference:str
+    expected_citations:list[str]=Field(default_factory=list)
+    latency_budget_ms:float=Field(gt=0)
+class Response(BaseModel):
+    case_id:str
+    candidate:str
+    answer:str
+    citations:list[str]=Field(default_factory=list)
+    latency_ms:float=Field(ge=0)
+class Evaluation(BaseModel):
+    cases:list[Case]=Field(min_length=1,max_length=1000)
+    responses:list[Response]=Field(min_length=1,max_length=10000)
+def tokens(s): return re.findall(r"\w+",s.casefold())
+def token_f1(a,b):
+    x,y=tokens(a),tokens(b)
+    if not x or not y: return float(x==y)
+    overlap=sum((Counter(x)&Counter(y)).values())
+    return 2*overlap/(len(x)+len(y))
+@app.post("/evaluate")
+def evaluate(e:Evaluation):
+    cases={c.id:c for c in e.cases}
+    if len(cases)!=len(e.cases): raise HTTPException(422,"Duplicate case IDs")
+    grouped={}
+    seen=set()
+    for r in e.responses:
+        if r.case_id not in cases: raise HTTPException(422,"Unknown case ID")
+        key=(r.candidate,r.case_id)
+        if key in seen: raise HTTPException(422,"Duplicate candidate/case")
+        seen.add(key)
+        c=cases[r.case_id];expected=set(c.expected_citations)
+        row={"case_id":c.id,"exact_match":float(tokens(c.reference)==tokens(r.answer)),"token_f1":token_f1(c.reference,r.answer),"citation_recall":len(expected&set(r.citations))/len(expected) if expected else None,"within_budget":float(r.latency_ms<=c.latency_budget_ms)}
+        grouped.setdefault(r.candidate,[]).append(row)
+    result={}
+    for name,rows in grouped.items():
+        means={}
+        for k in ("exact_match","token_f1","citation_recall","within_budget"):
+            vals=[r[k] for r in rows if r[k] is not None]
+            means[k]=sum(vals)/len(vals) if vals else None
+        result[name]={"scores":means,"coverage":len(rows)/len(cases),"cases":rows}
+    return {"candidates":result}

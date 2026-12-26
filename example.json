@@ -1,0 +1,1 @@
+{"cases":[{"id":"1","reference":"blue","expected_citations":["d1"],"latency_budget_ms":100}],"responses":[{"case_id":"1","candidate":"a","answer":"Blue!","citations":["d1"],"latency_ms":50}]}
