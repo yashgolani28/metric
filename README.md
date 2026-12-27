@@ -29,3 +29,6 @@ Reference-based offline evaluation; no model-as-judge or provider integration.
 - Publish a reproducible end-to-end demo and measured results.
 
 Built with Python and FastAPI. All examples use synthetic data.
+
+### Paired regression comparison
+Send the evaluation payload to `POST /compare` plus `baseline` and `challenger` candidate names. The API compares only cases both candidates answered, returns challenger-minus-baseline metric deltas and per-metric regression/improvement case IDs, and reports missing coverage separately. Undefined deltas return null rather than zero. This is deterministic reference-based scoring, not model judging.

@@ -45,3 +45,31 @@ def evaluate(e:Evaluation):
             means[k]=sum(vals)/len(vals) if vals else None
         result[name]={"scores":means,"coverage":len(rows)/len(cases),"cases":rows}
     return {"candidates":result}
+
+class Comparison(Evaluation):
+    baseline: str
+    challenger: str
+
+@app.post("/compare")
+def compare(e: Comparison):
+    if e.baseline == e.challenger:
+        raise HTTPException(422,"Choose distinct candidates")
+    results=evaluate(e)["candidates"]
+    if e.baseline not in results or e.challenger not in results:
+        raise HTTPException(422,"Both candidates must have responses")
+    base={r["case_id"]:r for r in results[e.baseline]["cases"]}
+    challenger={r["case_id"]:r for r in results[e.challenger]["cases"]}
+    shared=sorted(base.keys() & challenger.keys())
+    metrics={}
+    for metric in ("exact_match","token_f1","citation_recall","within_budget"):
+        pairs=[(i,base[i][metric],challenger[i][metric]) for i in shared
+               if base[i][metric] is not None and challenger[i][metric] is not None]
+        metrics[metric]={"paired_cases":len(pairs),
+                         "mean_delta":sum(b-a for _,a,b in pairs)/len(pairs) if pairs else None,
+                         "regressions":[i for i,a,b in pairs if b<a],
+                         "improvements":[i for i,a,b in pairs if b>a]}
+    return {"baseline":e.baseline,"challenger":e.challenger,
+            "shared_cases":shared,"baseline_only":sorted(base.keys()-challenger.keys()),
+            "challenger_only":sorted(challenger.keys()-base.keys()),
+            "unanswered_by_both":sorted({c.id for c in e.cases}-base.keys()-challenger.keys()),
+            "metrics":metrics}
