@@ -24,3 +24,9 @@ def test_paired_comparison():
  data["responses"]=[response("0","base","blue"),response("1","new","blue")]
  r=c.post("/compare",json=data).json()
  assert r["metrics"]["exact_match"]["mean_delta"] is None
+
+def test_dashboard_serves_workbench():
+ r=c.get("/")
+ assert r.status_code==200 and "text/html" in r.headers["content-type"]
+ assert "Run evaluation" in r.text and 'request("/compare",payload)' in r.text
+ assert r.headers["cache-control"]=="no-store"

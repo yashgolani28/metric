@@ -73,3 +73,12 @@ def compare(e: Comparison):
             "challenger_only":sorted(challenger.keys()-base.keys()),
             "unanswered_by_both":sorted({c.id for c in e.cases}-base.keys()-challenger.keys()),
             "metrics":metrics}
+
+@app.get("/", include_in_schema=False)
+def dashboard():
+    from pathlib import Path
+    from fastapi.responses import HTMLResponse
+    return HTMLResponse(
+        (Path(__file__).parent / "dashboard.html").read_text(encoding="utf-8"),
+        headers={"Cache-Control":"no-store"}
+    )

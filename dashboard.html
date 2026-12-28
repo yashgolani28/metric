@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metric | evaluation workbench</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#e7eaf0;background:#10131a;color-scheme:dark}body{max-width:1050px;margin:40px auto;padding:0 20px}h1{font-size:30px;margin:0 0 8px}p{color:#aeb6c5}main{display:grid;grid-template-columns:1fr 1fr;gap:20px}section{border:1px solid #323946;padding:20px;border-radius:10px;background:#181d26}label{display:block;margin:12px 0 6px}textarea{width:100%;min-height:350px;box-sizing:border-box;font:13px monospace;resize:vertical;padding:10px;background:#10131a;border:1px solid #485468;border-radius:5px}button{background:#82d5ad;color:#10131a;border:0;padding:10px 16px;border-radius:5px;font-weight:700;cursor:pointer;margin-top:12px}button:disabled{opacity:.5}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:10px;border-bottom:1px solid #323946;text-align:left;overflow-wrap:anywhere}th{color:#aeb6c5}#status{white-space:pre-wrap}.metric{font-variant-numeric:tabular-nums}pre{overflow:auto;max-height:280px;white-space:pre-wrap} @media(max-width:760px){main{grid-template-columns:1fr}}
+</style>
+<h1>Metric</h1><p>Compare candidate quality, coverage and latency on a labeled dataset.</p>
+<main><section><h2>Evaluation input</h2><label for="payload">JSON dataset and candidate responses</label><textarea id="payload" spellcheck="false"></textarea><button id="run">Run evaluation</button> <button id="sample">Load sample</button><p id="status" role="status"></p></section>
+<section><h2>Results</h2><div id="result" aria-live="polite">Run an evaluation to display candidate scores.</div><details><summary>Raw result</summary><pre id="raw"></pre></details></section></main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const sample={cases:[{id:"policy",reference:"twenty days",expected_citations:["policy.pdf"],latency_budget_ms:1000}],responses:[{case_id:"policy",candidate:"baseline",answer:"twenty days",citations:["policy.pdf"],latency_ms:800},{case_id:"policy",candidate:"challenger",answer:"ten days",citations:[],latency_ms:1200}],baseline:"baseline",challenger:"challenger"};
+function load(){ $("payload").value=JSON.stringify(sample,null,2); }
+function element(tag,text){const node=document.createElement(tag);node.textContent=text;return node}
+function table(headers,rows){const t=document.createElement("table"),h=document.createElement("tr");headers.forEach(x=>h.append(element("th",x)));t.append(h);rows.forEach(r=>{const tr=document.createElement("tr");r.forEach(x=>tr.append(element("td",String(x))));t.append(tr)});return t}
+const percent=x=>x==null?"N/A":(x*100).toFixed(1)+"%";
+async function request(path,data){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});const body=await r.json();if(!r.ok)throw Error(typeof body.detail==="string"?body.detail:JSON.stringify(body.detail));return body}
+$("sample").addEventListener("click",load);load();
+$("run").addEventListener("click",async()=>{const output=$("result");$("run").disabled=true;$("status").textContent="Evaluating…";output.replaceChildren();$("raw").textContent="";try{const payload=JSON.parse($("payload").value);const evaluated=await request("/evaluate",payload);output.append(table(["Candidate","Exact","F1","Citation","Budget","Coverage"],Object.entries(evaluated.candidates).map(([name,c])=>[name,percent(c.scores.exact_match),percent(c.scores.token_f1),percent(c.scores.citation_recall),percent(c.scores.within_budget),percent(c.coverage)])));const combined={evaluation:evaluated};if(payload.baseline&&payload.challenger){const paired=await request("/compare",payload);combined.comparison=paired;output.append(element("h3","Paired comparison"),element("p",paired.shared_cases.length+" shared cases"),table(["Metric","Delta (pp)","Regressions"],Object.entries(paired.metrics).map(([name,m])=>[name,m.mean_delta==null?"N/A":(m.mean_delta*100).toFixed(1),m.regressions.join(", ")||"None"])))}$("raw").textContent=JSON.stringify(combined,null,2);$("status").textContent="Evaluation complete."}catch(e){$("status").textContent="Error: "+e.message}finally{$("run").disabled=false}});
+</script></html>
