@@ -36,3 +36,6 @@ Send the evaluation payload to `POST /compare` plus `baseline` and `challenger` 
 ### Interactive workbench
 
 Open http://127.0.0.1:8000/ to run the evaluation dashboard. Paste a dataset or load the synthetic sample, compare candidate scores and coverage, inspect paired regression deltas, and view the raw API results. Inputs are sent only to the local Metric API; there is no external judge or saved dataset.
+
+### Automated regression gate
+Send a paired comparison payload to `POST /gate` to enforce minimum shared coverage, maximum tolerated F1 and latency-budget compliance drops, and optionally citation recall drop. The response has a boolean `passed` and individual check results, suitable for CI clients. Missing paired samples or undefined required metrics cannot pass. The HTTP response remains 200 for a completed evaluation, so clients must inspect the boolean.

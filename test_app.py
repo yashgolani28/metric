@@ -30,3 +30,18 @@ def test_dashboard_serves_workbench():
  assert r.status_code==200 and "text/html" in r.headers["content-type"]
  assert "Run evaluation" in r.text and 'request("/compare",payload)' in r.text
  assert r.headers["cache-control"]=="no-store"
+
+def test_release_gate_coverage_and_regression():
+ cases=[{"id":"a","reference":"yes","latency_budget_ms":100},{"id":"b","reference":"yes","latency_budget_ms":100}]
+ def response(case,candidate,answer="yes"):
+  return {"case_id":case,"candidate":candidate,"answer":answer,"latency_ms":50}
+ data={"cases":cases,"baseline":"base","challenger":"new","responses":[response("a","base"),response("b","base"),response("a","new")]}
+ r=c.post("/gate",json=data).json()
+ assert not r["passed"] and not r["checks"][0]["passed"]
+ data["responses"].append(response("b","new","no"))
+ r=c.post("/gate",json=data).json()
+ assert not r["passed"] and not next(x for x in r["checks"] if x["name"]=="token_f1")["passed"]
+ data["responses"][-1]=response("b","new")
+ assert c.post("/gate",json=data).json()["passed"]
+ data["max_citation_recall_drop"]=0
+ assert not c.post("/gate",json=data).json()["passed"]

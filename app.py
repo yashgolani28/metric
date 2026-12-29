@@ -82,3 +82,24 @@ def dashboard():
         (Path(__file__).parent / "dashboard.html").read_text(encoding="utf-8"),
         headers={"Cache-Control":"no-store"}
     )
+
+class MetricGate(Comparison):
+    min_paired_coverage: float=Field(default=1,ge=0,le=1)
+    max_f1_drop: float=Field(default=0.05,ge=0,le=1)
+    max_latency_budget_drop: float=Field(default=0,ge=0,le=1)
+    max_citation_recall_drop: float | None=Field(default=None,ge=0,le=1)
+
+@app.post("/gate")
+def release_gate(e:MetricGate):
+    result=compare(e)
+    coverage=len(result["shared_cases"])/len(e.cases)
+    checks=[{"name":"paired_coverage","actual":coverage,"minimum":e.min_paired_coverage,
+             "passed":coverage>=e.min_paired_coverage and bool(result["shared_cases"])}]
+    policies={"token_f1":e.max_f1_drop,"within_budget":e.max_latency_budget_drop}
+    if e.max_citation_recall_drop is not None:
+        policies["citation_recall"]=e.max_citation_recall_drop
+    for name,drop in policies.items():
+        delta=result["metrics"][name]["mean_delta"]
+        checks.append({"name":name,"actual":delta,"minimum":-drop,
+                       "passed":delta is not None and delta>=-drop-1e-12})
+    return {"passed":all(c["passed"] for c in checks),"checks":checks,"comparison":result}
