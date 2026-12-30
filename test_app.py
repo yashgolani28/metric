@@ -45,3 +45,18 @@ def test_release_gate_coverage_and_regression():
  assert c.post("/gate",json=data).json()["passed"]
  data["max_citation_recall_drop"]=0
  assert not c.post("/gate",json=data).json()["passed"]
+
+def test_gate_cli(tmp_path):
+ import json,subprocess,sys
+ from pathlib import Path
+ fixture=tmp_path/"gate.json"
+ data={"cases":[{"id":"a","reference":"yes","latency_budget_ms":100}],"baseline":"base","challenger":"new","responses":[{"case_id":"a","candidate":x,"answer":"yes","latency_ms":50} for x in ("base","new")]}
+ script=Path(__file__).with_name("gate_cli.py")
+ for answer,code in (("yes",0),("no",1)):
+  data["responses"][1]["answer"]=answer
+  fixture.write_text(json.dumps(data))
+  r=subprocess.run([sys.executable,str(script),str(fixture)],capture_output=True,text=True)
+  assert r.returncode==code and json.loads(r.stdout)["passed"]==(code==0)
+ fixture.write_text("{}")
+ r=subprocess.run([sys.executable,str(script),str(fixture)],capture_output=True,text=True)
+ assert r.returncode==2 and not r.stdout
