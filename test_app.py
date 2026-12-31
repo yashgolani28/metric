@@ -60,3 +60,12 @@ def test_gate_cli(tmp_path):
  fixture.write_text("{}")
  r=subprocess.run([sys.executable,str(script),str(fixture)],capture_output=True,text=True)
  assert r.returncode==2 and not r.stdout
+
+def test_latency_distribution_and_finite_validation():
+ cases=[{"id":str(i),"reference":"yes","latency_budget_ms":100} for i in range(20)]
+ responses=[{"case_id":str(i),"candidate":"a","answer":"yes","latency_ms":i+1} for i in range(20)]
+ data={"cases":cases,"responses":responses}
+ r=c.post("/evaluate",json=data).json()["candidates"]["a"]
+ assert r["latency_ms"]=={"samples":20,"p50":10,"p95":19,"max":20}
+ responses[0]["latency_ms"]="Infinity"
+ assert c.post("/evaluate",json=data).status_code==422

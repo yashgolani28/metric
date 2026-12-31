@@ -41,3 +41,5 @@ Open http://127.0.0.1:8000/ to run the evaluation dashboard. Paste a dataset or 
 Send a paired comparison payload to `POST /gate` to enforce minimum shared coverage, maximum tolerated F1 and latency-budget compliance drops, and optionally citation recall drop. The response has a boolean `passed` and individual check results, suitable for CI clients. Missing paired samples or undefined required metrics cannot pass. The HTTP response remains 200 for a completed evaluation, so clients must inspect the boolean.
 
 Run release regression checks directly in CI with `python gate_cli.py fixture.json` (same JSON schema as `POST /gate`). It prints the gate report as JSON and exits 0 for pass, 1 for policy failure, or 2 for invalid input. No service or external API is needed.
+
+Evaluation results include per-candidate sample count, nearest-rank p50/p95 and maximum latency in milliseconds, derived from supplied observations. Non-finite latency values are rejected; these are observed fixture statistics, not an inference benchmark.

@@ -1,5 +1,6 @@
 import re
 from collections import Counter
+import math
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 app=FastAPI(title="Metric",version="0.1.0")
@@ -7,13 +8,13 @@ class Case(BaseModel):
     id:str
     reference:str
     expected_citations:list[str]=Field(default_factory=list)
-    latency_budget_ms:float=Field(gt=0)
+    latency_budget_ms:float=Field(gt=0,allow_inf_nan=False)
 class Response(BaseModel):
     case_id:str
     candidate:str
     answer:str
     citations:list[str]=Field(default_factory=list)
-    latency_ms:float=Field(ge=0)
+    latency_ms:float=Field(ge=0,allow_inf_nan=False)
 class Evaluation(BaseModel):
     cases:list[Case]=Field(min_length=1,max_length=1000)
     responses:list[Response]=Field(min_length=1,max_length=10000)
@@ -28,6 +29,7 @@ def evaluate(e:Evaluation):
     cases={c.id:c for c in e.cases}
     if len(cases)!=len(e.cases): raise HTTPException(422,"Duplicate case IDs")
     grouped={}
+    latencies={}
     seen=set()
     for r in e.responses:
         if r.case_id not in cases: raise HTTPException(422,"Unknown case ID")
@@ -37,13 +39,17 @@ def evaluate(e:Evaluation):
         c=cases[r.case_id];expected=set(c.expected_citations)
         row={"case_id":c.id,"exact_match":float(tokens(c.reference)==tokens(r.answer)),"token_f1":token_f1(c.reference,r.answer),"citation_recall":len(expected&set(r.citations))/len(expected) if expected else None,"within_budget":float(r.latency_ms<=c.latency_budget_ms)}
         grouped.setdefault(r.candidate,[]).append(row)
+        latencies.setdefault(r.candidate,[]).append(r.latency_ms)
     result={}
     for name,rows in grouped.items():
         means={}
         for k in ("exact_match","token_f1","citation_recall","within_budget"):
             vals=[r[k] for r in rows if r[k] is not None]
             means[k]=sum(vals)/len(vals) if vals else None
-        result[name]={"scores":means,"coverage":len(rows)/len(cases),"cases":rows}
+        samples=sorted(latencies[name])
+        p=lambda q:samples[max(0,math.ceil(q*len(samples))-1)]
+        result[name]={"scores":means,"coverage":len(rows)/len(cases),"cases":rows,
+                      "latency_ms":{"samples":len(samples),"p50":p(.5),"p95":p(.95),"max":samples[-1]}}
     return {"candidates":result}
 
 class Comparison(Evaluation):
