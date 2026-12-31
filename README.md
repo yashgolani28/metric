@@ -43,3 +43,5 @@ Send a paired comparison payload to `POST /gate` to enforce minimum shared cover
 Run release regression checks directly in CI with `python gate_cli.py fixture.json` (same JSON schema as `POST /gate`). It prints the gate report as JSON and exits 0 for pass, 1 for policy failure, or 2 for invalid input. No service or external API is needed.
 
 Evaluation results include per-candidate sample count, nearest-rank p50/p95 and maximum latency in milliseconds, derived from supplied observations. Non-finite latency values are rejected; these are observed fixture statistics, not an inference benchmark.
+
+`POST /evaluate/rubric` aggregates supplied human or model-judge ratings using named criteria with positive weights, explicit case IDs, and scores between 0 and 1. Returns per-criterion means, weighted overall score, case results, coverage, and judge label. Missing criteria, duplicates, and invalid values are rejected. Metric does not invoke or validate the judge itself.

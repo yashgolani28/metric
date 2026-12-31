@@ -109,3 +109,42 @@ def release_gate(e:MetricGate):
         checks.append({"name":name,"actual":delta,"minimum":-drop,
                        "passed":delta is not None and delta>=-drop-1e-12})
     return {"passed":all(c["passed"] for c in checks),"checks":checks,"comparison":result}
+
+class Criterion(BaseModel):
+    id: str=Field(min_length=1,max_length=100)
+    weight: float=Field(gt=0,le=100,allow_inf_nan=False)
+
+class JudgeRating(BaseModel):
+    case_id: str=Field(min_length=1,max_length=100)
+    candidate: str=Field(min_length=1,max_length=100)
+    scores: dict[str,float]=Field(min_length=1,max_length=50)
+
+class RubricEvaluation(BaseModel):
+    criteria: list[Criterion]=Field(min_length=1,max_length=50)
+    case_ids: list[str]=Field(min_length=1,max_length=1000)
+    judge: str=Field(min_length=1,max_length=100)
+    ratings: list[JudgeRating]=Field(min_length=1,max_length=10000)
+
+@app.post("/evaluate/rubric")
+def evaluate_rubric(e:RubricEvaluation):
+    """Aggregate externally supplied model or human judgments; no model calls."""
+    weights={x.id:x.weight for x in e.criteria}
+    case_ids=set(e.case_ids)
+    if len(weights)!=len(e.criteria) or len(case_ids)!=len(e.case_ids):
+        raise HTTPException(422,"Duplicate criterion or case ID")
+    seen=set()
+    groups={}
+    for rating in e.ratings:
+        key=(rating.candidate,rating.case_id)
+        if key in seen or rating.case_id not in case_ids:
+            raise HTTPException(422,"Duplicate rating or unknown case")
+        if set(rating.scores)!=set(weights) or any(not math.isfinite(v) or not 0<=v<=1 for v in rating.scores.values()):
+            raise HTTPException(422,"Every criterion requires a finite score from zero to one")
+        seen.add(key)
+        weighted=sum(rating.scores[k]*w for k,w in weights.items())/sum(weights.values())
+        groups.setdefault(rating.candidate,[]).append({"case_id":rating.case_id,"weighted_score":weighted,"scores":rating.scores})
+    return {"judge":e.judge,"method":"supplied_rubric_scores","candidates":{
+        name:{"coverage":len(rows)/len(case_ids),"mean_score":sum(r["weighted_score"] for r in rows)/len(rows),
+              "criteria":{k:sum(r["scores"][k] for r in rows)/len(rows) for k in weights},"cases":rows}
+        for name,rows in groups.items()}}
+

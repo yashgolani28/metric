@@ -69,3 +69,15 @@ def test_latency_distribution_and_finite_validation():
  assert r["latency_ms"]=={"samples":20,"p50":10,"p95":19,"max":20}
  responses[0]["latency_ms"]="Infinity"
  assert c.post("/evaluate",json=data).status_code==422
+
+def test_rubric_scoring_coverage_and_validation():
+ data={"judge":"human-review","criteria":[{"id":"accuracy","weight":3},{"id":"clarity","weight":1}],"case_ids":["a","b"],"ratings":[{"case_id":"a","candidate":"model","scores":{"accuracy":1,"clarity":0}}]}
+ r=c.post("/evaluate/rubric",json=data).json()
+ assert r["method"]=="supplied_rubric_scores"
+ model=r["candidates"]["model"]
+ assert model["mean_score"]==.75 and model["coverage"]==.5
+ assert model["criteria"]=={"accuracy":1,"clarity":0}
+ row=data["ratings"][0]
+ for invalid in ({"accuracy":1},{"accuracy":"NaN","clarity":0},{"accuracy":1.1,"clarity":0}):
+  assert c.post("/evaluate/rubric",json={**data,"ratings":[{**row,"scores":invalid}]}).status_code==422
+ assert c.post("/evaluate/rubric",json={**data,"ratings":[row,row]}).status_code==422
