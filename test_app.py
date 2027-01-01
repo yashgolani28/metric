@@ -81,3 +81,12 @@ def test_rubric_scoring_coverage_and_validation():
  for invalid in ({"accuracy":1},{"accuracy":"NaN","clarity":0},{"accuracy":1.1,"clarity":0}):
   assert c.post("/evaluate/rubric",json={**data,"ratings":[{**row,"scores":invalid}]}).status_code==422
  assert c.post("/evaluate/rubric",json={**data,"ratings":[row,row]}).status_code==422
+
+def test_cost_gate_requires_complete_paired_observations():
+ data={"cases":[{"id":"x","reference":"yes","latency_budget_ms":100}],"responses":[{"case_id":"x","candidate":x,"answer":"yes","latency_ms":50,"cost_usd":cost} for x,cost in (("base",.01),("new",.03))],"baseline":"base","challenger":"new","max_mean_cost_increase_usd":.01}
+ r=c.post("/gate",json=data).json()
+ assert not r["passed"] and not r["checks"][-1]["passed"]
+ data["max_mean_cost_increase_usd"]=.02
+ assert c.post("/gate",json=data).json()["passed"]
+ data["responses"][1].pop("cost_usd")
+ assert not c.post("/gate",json=data).json()["passed"]

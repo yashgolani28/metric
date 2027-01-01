@@ -15,6 +15,7 @@ class Response(BaseModel):
     answer:str
     citations:list[str]=Field(default_factory=list)
     latency_ms:float=Field(ge=0,allow_inf_nan=False)
+    cost_usd:float | None=Field(default=None,ge=0,le=1_000_000,allow_inf_nan=False)
 class Evaluation(BaseModel):
     cases:list[Case]=Field(min_length=1,max_length=1000)
     responses:list[Response]=Field(min_length=1,max_length=10000)
@@ -94,6 +95,7 @@ class MetricGate(Comparison):
     max_f1_drop: float=Field(default=0.05,ge=0,le=1)
     max_latency_budget_drop: float=Field(default=0,ge=0,le=1)
     max_citation_recall_drop: float | None=Field(default=None,ge=0,le=1)
+    max_mean_cost_increase_usd: float | None=Field(default=None,ge=0,le=1_000_000,allow_inf_nan=False)
 
 @app.post("/gate")
 def release_gate(e:MetricGate):
@@ -108,6 +110,12 @@ def release_gate(e:MetricGate):
         delta=result["metrics"][name]["mean_delta"]
         checks.append({"name":name,"actual":delta,"minimum":-drop,
                        "passed":delta is not None and delta>=-drop-1e-12})
+    if e.max_mean_cost_increase_usd is not None:
+        costs={(r.candidate,r.case_id):r.cost_usd for r in e.responses}
+        paired=[(costs[(e.baseline,i)],costs[(e.challenger,i)]) for i in result["shared_cases"]]
+        delta=sum(b-a for a,b in paired)/len(paired) if paired and all(a is not None and b is not None for a,b in paired) else None
+        checks.append({"name":"mean_cost_increase_usd","actual":delta,"maximum":e.max_mean_cost_increase_usd,
+                       "passed":delta is not None and delta<=e.max_mean_cost_increase_usd+1e-12})
     return {"passed":all(c["passed"] for c in checks),"checks":checks,"comparison":result}
 
 class Criterion(BaseModel):
