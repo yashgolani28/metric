@@ -47,3 +47,5 @@ Evaluation results include per-candidate sample count, nearest-rank p50/p95 and 
 `POST /evaluate/rubric` aggregates supplied human or model-judge ratings using named criteria with positive weights, explicit case IDs, and scores between 0 and 1. Returns per-criterion means, weighted overall score, case results, coverage, and judge label. Missing criteria, duplicates, and invalid values are rejected. Metric does not invoke or validate the judge itself.
 
 Supply observed `cost_usd` per response and an optional `max_mean_cost_increase_usd` gate threshold. The gate compares mean matched-case USD cost increases and fails closed when a paired cost is missing. These are caller-supplied observations, not estimates or API charges.
+
+`POST /compare/rubric` compares two candidates using the same supplied judge criteria and matched case IDs only. It reports weighted and criterion-level deltas, regression IDs, paired coverage and unmatched cases, avoiding misleading comparisons of unequal evaluated sets.

@@ -90,3 +90,13 @@ def test_cost_gate_requires_complete_paired_observations():
  assert c.post("/gate",json=data).json()["passed"]
  data["responses"][1].pop("cost_usd")
  assert not c.post("/gate",json=data).json()["passed"]
+
+def test_paired_rubric_comparison_does_not_reward_missing_cases():
+ data={"judge":"reviewer","criteria":[{"id":"accuracy","weight":1}],"case_ids":["a","b"],"baseline":"base","challenger":"new","ratings":[{"case_id":"a","candidate":"base","scores":{"accuracy":1}},{"case_id":"b","candidate":"base","scores":{"accuracy":0}},{"case_id":"a","candidate":"new","scores":{"accuracy":.5}}]}
+ r=c.post("/compare/rubric",json=data).json()
+ assert r["paired_coverage"]==.5 and r["mean_delta"]==-.5 and r["regressions"]==["a"]
+ assert r["baseline_only"]==["b"]
+ data["ratings"][-1]["case_id"]="b"
+ assert c.post("/compare/rubric",json=data).json()["mean_delta"]==.5
+ data["challenger"]="base"
+ assert c.post("/compare/rubric",json=data).status_code==422

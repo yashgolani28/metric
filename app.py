@@ -156,3 +156,25 @@ def evaluate_rubric(e:RubricEvaluation):
               "criteria":{k:sum(r["scores"][k] for r in rows)/len(rows) for k in weights},"cases":rows}
         for name,rows in groups.items()}}
 
+
+class RubricComparison(RubricEvaluation):
+    baseline: str=Field(min_length=1,max_length=100)
+    challenger: str=Field(min_length=1,max_length=100)
+
+@app.post("/compare/rubric")
+def compare_rubric(e:RubricComparison):
+    results=evaluate_rubric(e)
+    candidates=results["candidates"]
+    if e.baseline==e.challenger or e.baseline not in candidates or e.challenger not in candidates:
+        raise HTTPException(422,"Choose two rated candidates")
+    base={r["case_id"]:r for r in candidates[e.baseline]["cases"]}
+    new={r["case_id"]:r for r in candidates[e.challenger]["cases"]}
+    shared=sorted(base.keys()&new.keys())
+    rows=[{"case_id":i,"weighted_delta":new[i]["weighted_score"]-base[i]["weighted_score"],
+           "criterion_deltas":{k:new[i]["scores"][k]-base[i]["scores"][k] for k in base[i]["scores"]}} for i in shared]
+    return {"judge":e.judge,"baseline":e.baseline,"challenger":e.challenger,
+            "paired_coverage":len(shared)/len(e.case_ids),"baseline_only":sorted(base.keys()-new.keys()),
+            "challenger_only":sorted(new.keys()-base.keys()),"cases":rows,
+            "mean_delta":sum(r["weighted_delta"] for r in rows)/len(rows) if rows else None,
+            "regressions":[r["case_id"] for r in rows if r["weighted_delta"]<0]}
+
