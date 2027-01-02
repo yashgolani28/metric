@@ -178,3 +178,28 @@ def compare_rubric(e:RubricComparison):
             "mean_delta":sum(r["weighted_delta"] for r in rows)/len(rows) if rows else None,
             "regressions":[r["case_id"] for r in rows if r["weighted_delta"]<0]}
 
+
+class JudgeAgreement(RubricEvaluation):
+    second_judge: str=Field(min_length=1,max_length=100)
+    second_ratings: list[JudgeRating]=Field(min_length=1,max_length=10000)
+
+@app.post("/evaluate/judge-agreement")
+def judge_agreement(e:JudgeAgreement):
+    """Compare independent supplied ratings on identical candidate/case pairs."""
+    if e.judge==e.second_judge:
+        raise HTTPException(422,"Choose distinct judges")
+    first=evaluate_rubric(e)
+    second=evaluate_rubric(RubricEvaluation(criteria=e.criteria,case_ids=e.case_ids,
+        judge=e.second_judge,ratings=e.second_ratings))
+    def index(result):
+        return {(name,row["case_id"]):row for name,candidate in result["candidates"].items() for row in candidate["cases"]}
+    a,b=index(first),index(second)
+    shared=sorted(a.keys()&b.keys())
+    def stats(values):
+        return {"mean_absolute_difference":sum(abs(v) for v in values)/len(values) if values else None,
+                "exact_agreement":sum(v==0 for v in values)/len(values) if values else None}
+    return {"judges":[e.judge,e.second_judge],"paired_ratings":len(shared),
+            "first_only":len(a.keys()-b.keys()),"second_only":len(b.keys()-a.keys()),
+            "weighted":stats([b[k]["weighted_score"]-a[k]["weighted_score"] for k in shared]),
+            "criteria":{c.id:stats([b[k]["scores"][c.id]-a[k]["scores"][c.id] for k in shared]) for c in e.criteria}}
+

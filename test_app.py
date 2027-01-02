@@ -100,3 +100,12 @@ def test_paired_rubric_comparison_does_not_reward_missing_cases():
  assert c.post("/compare/rubric",json=data).json()["mean_delta"]==.5
  data["challenger"]="base"
  assert c.post("/compare/rubric",json=data).status_code==422
+
+def test_judge_agreement_reports_overlap_and_disagreement():
+    import app as module
+    def rating(case,score): return {"case_id":case,"candidate":"model","scores":{"quality":score}}
+    result=module.judge_agreement(module.JudgeAgreement(criteria=[{"id":"quality","weight":1}],case_ids=["a","b","c"],
+        judge="human",ratings=[rating("a",1),rating("b",.5)],second_judge="model",second_ratings=[rating("a",.5),rating("c",1)]))
+    assert result["paired_ratings"]==1 and result["first_only"]==result["second_only"]==1
+    assert result["criteria"]["quality"]=={"mean_absolute_difference":.5,"exact_agreement":0}
+

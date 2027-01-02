@@ -49,3 +49,5 @@ Evaluation results include per-candidate sample count, nearest-rank p50/p95 and 
 Supply observed `cost_usd` per response and an optional `max_mean_cost_increase_usd` gate threshold. The gate compares mean matched-case USD cost increases and fails closed when a paired cost is missing. These are caller-supplied observations, not estimates or API charges.
 
 `POST /compare/rubric` compares two candidates using the same supplied judge criteria and matched case IDs only. It reports weighted and criterion-level deltas, regression IDs, paired coverage and unmatched cases, avoiding misleading comparisons of unequal evaluated sets.
+
+`POST /evaluate/judge-agreement` accepts the rubric evaluation body plus `second_judge` and `second_ratings`. It compares only shared candidate/case ratings, reports unmatched counts and per-criterion and weighted absolute difference/exact agreement. No judge is called remotely.
